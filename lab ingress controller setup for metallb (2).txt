@@ -1,0 +1,299 @@
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl -n devxhub get all                               NAME                                     READY   STATUS    RESTARTS      AGE
+pod/django-deployment-78f85f5b97-5547p   1/1     Running   6 (17m ago)   3d15h
+pod/nginx-deployment-b79bfc5f4-r9mwf     1/1     Running   9 (13m ago)   3d15h
+pod/postgres-statefulset-0               1/1     Running   2 (17m ago)   3d23h
+pod/redis-deployment-696c967b87-5tt6f    1/1     Running   2 (17m ago)   3d19h
+
+NAME                       TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)        AGE
+service/django-service     ClusterIP   10.97.104.55     <none>        8000/TCP       3d15h
+service/nginx-service      NodePort    10.96.39.5       <none>        80:32478/TCP   3d14h
+service/postgres-service   ClusterIP   10.100.19.19     <none>        5432/TCP       3d23h
+service/redis-service      ClusterIP   10.102.194.203   <none>        6379/TCP       3d19h
+
+NAME                                READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/django-deployment   1/1     1            1           3d15h
+deployment.apps/nginx-deployment    1/1     1            1           3d15h
+deployment.apps/redis-deployment    1/1     1            1           3d19h
+
+NAME                                           DESIRED   CURRENT   READY   AGE
+replicaset.apps/django-deployment-78f85f5b97   1         1         1       3d15h
+replicaset.apps/nginx-deployment-b79bfc5f4     1         1         1       3d15h
+replicaset.apps/redis-deployment-696c967b87    1         1         1       3d19h
+
+NAME                                    READY   AGE
+statefulset.apps/postgres-statefulset   1/1     3d23h
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl apply -f https://raw.githubusercontent.com/metall/metallb/v0.13.12/config/manifests/metallb-native.yaml
+namespace/metallb-system created
+customresourcedefinition.apiextensions.k8s.io/addresspools.metallb.io created
+customresourcedefinition.apiextensions.k8s.io/bfdprofiles.metallb.io created
+customresourcedefinition.apiextensions.k8s.io/bgpadvertisements.metallb.io created
+customresourcedefinition.apiextensions.k8s.io/bgppeers.metallb.io created
+customresourcedefinition.apiextensions.k8s.io/communities.metallb.io created
+customresourcedefinition.apiextensions.k8s.io/ipaddresspools.metallb.io created
+customresourcedefinition.apiextensions.k8s.io/l2advertisements.metallb.io created
+serviceaccount/controller created
+serviceaccount/speaker created
+role.rbac.authorization.k8s.io/controller created
+role.rbac.authorization.k8s.io/pod-lister created
+clusterrole.rbac.authorization.k8s.io/metallb-system:controller created
+clusterrole.rbac.authorization.k8s.io/metallb-system:speaker created
+rolebinding.rbac.authorization.k8s.io/controller created
+rolebinding.rbac.authorization.k8s.io/pod-lister created
+clusterrolebinding.rbac.authorization.k8s.io/metallb-system:controller created
+clusterrolebinding.rbac.authorization.k8s.io/metallb-system:speaker created
+configmap/metallb-excludel2 created
+secret/webhook-server-cert created
+service/webhook-service created
+deployment.apps/controller created
+daemonset.apps/speaker created
+validatingwebhookconfiguration.admissionregistration.k8s.io/metallb-webhook-configuration created
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl -n metallb-system get pod                        NAME                          READY   STATUS    RESTARTS   AGE
+controller-5cbf55dd54-p6f8m   0/1     Running   0          38s
+speaker-5whtt                 1/1     Running   0          38s
+speaker-9jzmv                 1/1     Running   0          38s
+speaker-gx4qr                 1/1     Running   0          38s
+
+root@masterserver:~# cd E-Commerce-Platform-on-Kubernetes/devxhub-gitops/
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl -n metallb-system get pod
+NAME                          READY   STATUS    RESTARTS      AGE
+controller-5cbf55dd54-p6f8m   1/1     Running   1 (32m ago)   33m
+speaker-5whtt                 1/1     Running   0             33m
+speaker-9jzmv                 1/1     Running   0             33m
+speaker-gx4qr                 1/1     Running   0             33m
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl -n metallb-system get all
+NAME                              READY   STATUS    RESTARTS      AGE
+pod/controller-5cbf55dd54-p6f8m   1/1     Running   1 (32m ago)   33m
+pod/speaker-5whtt                 1/1     Running   0             33m
+pod/speaker-9jzmv                 1/1     Running   0             33m
+pod/speaker-gx4qr                 1/1     Running   0             33m
+
+NAME                      TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE
+service/webhook-service   ClusterIP   10.97.76.214   <none>        443/TCP   33m
+
+NAME                     DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR            AGE
+daemonset.apps/speaker   3         3         3       3            3           kubernetes.io/os=linux   33m
+
+NAME                         READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/controller   1/1     1            1           33m
+
+NAME                                    DESIRED   CURRENT   READY   AGE
+replicaset.apps/controller-5cbf55dd54   1         1         1       33m
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# cd
+root@masterserver:~# mkdir metalb
+root@masterserver:~# cd metalb/
+root@masterserver:~/metalb# vim metallb-config.yaml
+root@masterserver:~/metalb# cat metallb-config.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: metallb-system
+  name: config
+data:
+  config: |
+    address-pools:
+    - name: default
+      protocol: layer2
+      addresses:
+      - 192.168.40.200-192.168.40.210
+root@masterserver:~/metalb# kubectl apply -f metallb-config.yaml
+configmap/config created
+root@masterserver:~/metalb# kubectl roolout restart -n metallb-system deployment controller
+error: unknown command "roolout" for "kubectl"
+
+Did you mean this?
+        rollout
+root@masterserver:~/metalb# kubectl rollout restart -n metallb-system deployment controller
+deployment.apps/controller restarted
+root@masterserver:~/metalb# kubectl -n metalb get pod
+No resources found in metalb namespace.
+root@masterserver:~/metalb# spt-get install kubectx -y
+-bash: spt-get: command not found
+root@masterserver:~/metalb# apt-get install kubectx -y
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+The following packages were automatically installed and are no longer required:
+  libtirpc-common libtirpc3t64 python3-netifaces
+Use 'apt autoremove' to remove them.
+Suggested packages:
+  bash-completion
+The following NEW packages will be installed:
+  kubectx
+0 upgraded, 1 newly installed, 0 to remove and 5 not upgraded.
+Need to get 7831 kB of archives.
+After this operation, 34.2 MB of additional disk space will be used.
+Get:1 http://archive.ubuntu.com/ubuntu noble-updates/universe amd64 kubectx amd64 0.9.5-1ubuntu0.4 [7831 kB]
+Fetched 7831 kB in 1s (8430 kB/s)
+debconf: delaying package configuration, since apt-utils is not installed
+Selecting previously unselected package kubectx.
+(Reading database ... 116323 files and directories currently installed.)
+Preparing to unpack .../kubectx_0.9.5-1ubuntu0.4_amd64.deb ...
+Unpacking kubectx (0.9.5-1ubuntu0.4) ...
+Setting up kubectx (0.9.5-1ubuntu0.4) ...
+Scanning processes...
+Scanning linux images...
+
+Running kernel seems to be up-to-date.
+
+No services need to be restarted.
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+root@masterserver:~/metalb# apt-get install kubens -y
+Reading package lists... Done
+Building dependency tree... Done
+Reading state information... Done
+E: Unable to locate package kubens
+root@masterserver:~/metalb# kubctx
+-bash: kubctx: command not found
+root@masterserver:~/metalb# kubectx
+kubernetes-admin@kubernetes
+root@masterserver:~/metalb# kubens
+default
+devxhub
+kube-flannel
+kube-node-lease
+kube-public
+kube-system
+metallb-system
+root@masterserver:~/metalb# kubens devxhub
+✔ Active namespace is "devxhub"
+root@masterserver:~/metalb# kubctl get pod
+-bash: kubctl: command not found
+root@masterserver:~/metalb# kubectl get pod
+NAME                                 READY   STATUS    RESTARTS      AGE
+django-deployment-78f85f5b97-5547p   1/1     Running   6 (73m ago)   3d16h
+nginx-deployment-b79bfc5f4-r9mwf     1/1     Running   9 (70m ago)   3d16h
+postgres-statefulset-0               1/1     Running   2 (73m ago)   4d
+redis-deployment-696c967b87-5tt6f    1/1     Running   2 (73m ago)   3d20h
+root@masterserver:~/metalb# cd
+root@masterserver:~# cd E-Commerce-Platform-on-Kubernetes/devxhub-gitops/
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# vim nginx-deployment.yaml
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# cat nginx-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:latest
+        ports:
+        - containerPort: 80
+        resources:
+          requests:
+            cpu: "100m"  # 0.1 CPU
+            memory: "128Mi"
+          limits:
+            cpu: "500m"  # 0.5 CPU
+            memory: "256Mi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 15
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: static-storage
+          mountPath: /app/static/static_root  # Nginx serves from here
+        - name: nginx-config
+          mountPath: /etc/nginx/nginx.conf
+          subPath: nginx.conf
+      volumes:
+      - name: static-storage
+        persistentVolumeClaim:
+          claimName: static-pvc
+      - name: nginx-config
+        configMap:
+          name: nginx-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-service
+spec:
+  type: LoadBalancer  # Use LoadBalancer or NodePort depending on your setup
+  ports:
+  - port: 80
+    targetPort: 80
+  selector:
+    app: nginx
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl apply -f n                                                               ginx-deployment.yaml
+deployment.apps/nginx-deployment unchanged
+service/nginx-service configured
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl get svc
+NAME               TYPE           CLUSTER-IP       EXTERNAL-IP   PORT(S)        AGE
+django-service     ClusterIP      10.97.104.55     <none>        8000/TCP       3d17h
+nginx-service      LoadBalancer   10.96.39.5       <pending>     80:32478/TCP   3d15h
+postgres-service   ClusterIP      10.100.19.19     <none>        5432/TCP       4d
+redis-service      ClusterIP      10.102.194.203   <none>        6379/TCP       3d21h
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl -n metallb-system log          s deploy/controller
+{"branch":"dev","caller":"main.go:156","commit":"dev","goversion":"gc / go1.20.10 / amd64","level":          "info","msg":"MetalLB controller starting version 0.13.12 (commit dev, branch dev)","ts":"2026-06-0          9T06:06:32Z","version":"0.13.12"}
+
+{"caller":"service.go:135","error":"no available IPs","level":"error","msg":"IP allocation failed","op":"allocateIPs"}
+
+This means Metallb couldn’t find any usable IPs to assign. The reason is that in v0.13.12 (and newer), the old ConfigMap format is deprecated. The controller is warning:
+
+
+ 1 warnings.go:70] metallb.io v1beta1 AddressPool is deprecated, conside          r using IPAddressPool
+W0609 06:31:34.186051       1 warnings.go:70] metallb.io v1beta1 AddressPool is deprecated, conside          r using IPAddressPool
+
+So even though you created a ConfigMap, the controller is ignoring it. That’s why it reports “no available IPs.”
+
+
+You need to define your pool using the CRD objects
+root@masterserver:~/metalb# vim ip-pool.yaml
+root@masterserver:~/metalb# cat ip-pool.yaml
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  namespace: metallb-system
+  name: default
+spec:
+  addresses:
+  - 192.168.40.200-192.168.40.210
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  namespace: metallb-system
+  name: default
+spec: {}
+root@masterserver:~/metalb# kubectl apply -f ip-pool.yaml
+ipaddresspool.metallb.io/default created
+l2advertisement.metallb.io/default created
+root@masterserver:~/metalb# kubectl -n metallb-system get ipaddresspool
+NAME      AUTO ASSIGN   AVOID BUGGY IPS   ADDRESSES
+default   true          false             ["192.168.40.200-192.168.40.210"]
+root@masterserver:~/metalb# kubectl get svc nginx-service
+NAME            TYPE           CLUSTER-IP   EXTERNAL-IP      PORT(S)        AGE
+nginx-service   LoadBalancer   10.96.39.5   192.168.40.200   80:32478/TCP   3d15h
+
+
+http://192.168.40.200/
+EShopper

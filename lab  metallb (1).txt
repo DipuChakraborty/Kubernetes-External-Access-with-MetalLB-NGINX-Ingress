@@ -1,0 +1,228 @@
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/st                                                                        atic/provider/cloud/deploy.yaml
+namespace/ingress-nginx created
+
+To check it
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl get all -n ingress-nginx
+NAME                                            READY   STATUS    RESTARTS   AGE
+pod/ingress-nginx-controller-7d65c586d6-2cf98   1/1     Running   0          2m21s
+
+NAME                                         TYPE           CLUSTER-IP       EXTERNAL-IP      PORT(S)                      AGE
+service/ingress-nginx-controller             LoadBalancer   10.102.159.254   192.168.40.201   80:32548/TCP,443:32378/TCP   2m22s
+service/ingress-nginx-controller-admission   ClusterIP      10.106.172.48    <none>           443/TCP                      2m22s
+
+NAME                                       READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/ingress-nginx-controller   1/1     1            1           2m22s
+
+NAME                                                  DESIRED   CURRENT   READY   AGE
+replicaset.apps/ingress-nginx-controller-7d65c586d6   1         1         1       2m21s
+
+
+To pass trafic through ingress controller we have to edit
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl edit svc -n ingress-nginx ingress-nginx-controller
+Shift+g==to go last line of the text
+edit form type: NodePort to
+type: LoadBalancer
+
+wq!
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl get svc -n ingress-nginx
+NAME                                 TYPE           CLUSTER-IP       EXTERNAL-IP      PORT(S)                      AGE
+ingress-nginx-controller             LoadBalancer   10.102.159.254   192.168.40.201   80:32548/TCP,443:32378/TCP   4m35s
+ingress-nginx-controller-admission   ClusterIP      10.106.172.48    <none>           443/TCP                      4m35s
+
+
+My application serviced cant be accessable from outside and for this we have edit nginx-deployment.yaml from Loadbalancer to clusterIP
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# vim nginx-deployment.yaml
+            cpu: "500m"  # 0.5 CPU
+            memory: "256Mi"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 15
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: static-storage
+          mountPath: /app/static/static_root  # Nginx serves from here
+        - name: nginx-config
+          mountPath: /etc/nginx/nginx.conf
+          subPath: nginx.conf
+      volumes:
+      - name: static-storage
+        persistentVolumeClaim:
+          claimName: static-pvc
+      - name: nginx-config
+        configMap:
+          name: nginx-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-service
+spec:
+  type: LoadBalancer  # Use LoadBalancer or NodePort depending on your setup
+  ports:
+  - port: 80
+    targetPort: 80
+  selector:
+    app: nginx
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# vim nginx-deployment.yaml
+Edit:type: LoadBalancer to
+Type: ClusterIP
+
+:wq!
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl apply -f nginx-deployment.yaml
+deployment.apps/nginx-deployment unchanged
+service/nginx-service configured
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl get svc
+NAME               TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)    AGE
+django-service     ClusterIP   10.97.104.55     <none>        8000/TCP   3d23h
+nginx-service      ClusterIP   10.96.39.5       <none>        80/TCP     3d22h
+postgres-service   ClusterIP   10.100.19.19     <none>        5432/TCP   4d6h
+redis-service      ClusterIP   10.102.194.203   <none>        6379/TCP   4d3h
+
+ found
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl apply -f nginx-ingress.yaml -n devxhub
+ingress.networking.k8s.io/nginx-ingress created
+
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl get ingress -A
+NAMESPACE   NAME            CLASS   HOSTS             ADDRESS          PORTS   AGE
+default     nginx-ingress   nginx   devxhub.csl.com   192.168.40.201   80      3m27s
+
+root@masterserver:~# kubectl get svc nginx-service
+NAME            TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)   AGE
+nginx-service   ClusterIP   10.96.39.5   <none>        80/TCP    4d
+
+
+because no can access inside cluster from outside
+
+for this we have create ingress rule
+
+Now Check 
+http://192.168.40.201
+404 Not Found
+nginx
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# vim nginx-ingress.yaml
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# cat nginx-ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nginx-ingress
+  namespace: devxhub  # Adjust the namespace if required
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: devxhub.csl.com  # Replace with your domain or IP
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: nginx-service  # Name of your Nginx Kubernetes service
+            port:
+              number: 80  # Adjust port number based on your service
+
+
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl apply -f nginx-ingress.yaml -n devxhub
+ingress.networking.k8s.io/nginx-ingress created
+
+http://devxhub.csl.com/
+EShopper
+
+
+ Now we will see service will increase automatically with the increase of Apllication traffic
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# vim nginx-hpa.yaml
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# cat nginx-hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: nginx-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: nginx-deployment  # Ensure this matches your nginx deployment name
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50  # Scale if average CPU utilization goes above 50%
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 70  # Scale if average memory utilization goes above 70%
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl apply -f nginx-hpa.yaml
+horizontalpodautoscaler.autoscaling/nginx-hpa created
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# vim django-hpa.yaml
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# cat django-hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: django-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: django-deployment  # Ensure this matches your django deployment name
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50  # Scale if average CPU utilization goes above 50%
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 75  # Scale if average memory utilization goes above 75%
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl apply -f django-hpa.yaml
+horizontalpodautoscaler.autoscaling/django-hpa created
+
+hpa will not work untill metric server is installed
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl get hpa
+NAME         REFERENCE                      TARGETS                                     MINPODS   MAXPODS   REPLICAS   AGE
+django-hpa   Deployment/django-deployment   cpu: <unknown>/50%, memory: <unknown>/75%   2         10        2          93s
+nginx-hpa    Deployment/nginx-deployment    cpu: <unknown>/50%, memory: <unknown>/70%   2         10        2          4m29s
+
+root@masterserver:~/E-Commerce-Platform-on-Kubernetes/devxhub-gitops# kubectl get pod
+NAME                                 READY   STATUS    RESTARTS       AGE
+django-deployment-78f85f5b97-5547p   1/1     Running   8 (34m ago)    4d1h
+django-deployment-78f85f5b97-xds2w   1/1     Running   0              3m5s
+nginx-deployment-b79bfc5f4-444nv     1/1     Running   0              6m1s
+nginx-deployment-b79bfc5f4-r9mwf     1/1     Running   12 (33m ago)   4d
+postgres-statefulset-0               1/1     Running   2 (10h ago)    4d9h
+redis-deployment-696c967b87-5tt6f    1/1     Running   2 (10h ago)    4d5h
+
