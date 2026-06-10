@@ -43,9 +43,5 @@ Client → MetalLB IP → Ingress Controller → Service → Pod
 
 ---
 
-## ⚙️ Installation Steps
-
-### 1. Install MetalLB
-
 ```bash
 kubectl apply -f metallb/metallb-install.yaml
